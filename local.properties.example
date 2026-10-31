@@ -1,0 +1,9 @@
+# Copia este archivo a local.properties (ya ignorado por git) y ajusta el host.
+sdk.dir=/Users/you/Library/Android/sdk
+API_SCHEME=https
+API_HOST=example.com
+API_PORT=
+# Identificador público del schema. Si tiene valor, el login no pide empresa.
+DEFAULT_TENANT=demo
+# true fuerza el campo en login (útil en desarrollo). Vacío: se muestra solo si DEFAULT_TENANT está vacío.
+SHOW_TENANT_FIELD=false
