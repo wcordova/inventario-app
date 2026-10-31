@@ -155,4 +155,5 @@ dependencies {
     implementation(libs.gson)
     implementation(libs.coil)
     implementation(libs.coroutines)
+    implementation(libs.play.services.code.scanner)
 }

@@ -1,26 +1,45 @@
 package com.desarrollocreativo.vendedoras.ui.sales
 
+import android.app.Activity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.items as lazyListItems
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -30,14 +49,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import coil.compose.AsyncImage
 import com.desarrollocreativo.vendedoras.core.ApiException
+import com.desarrollocreativo.vendedoras.core.PosStore
 import com.desarrollocreativo.vendedoras.core.Session
 import com.desarrollocreativo.vendedoras.data.CatalogRepository
 import com.desarrollocreativo.vendedoras.domain.CartLine
@@ -68,8 +94,12 @@ import com.desarrollocreativo.vendedoras.ui.components.SelectionCard
 import com.desarrollocreativo.vendedoras.ui.components.ShowError
 import com.desarrollocreativo.vendedoras.ui.components.StatusChip
 import com.desarrollocreativo.vendedoras.ui.components.TotalsBar
+import com.desarrollocreativo.vendedoras.ui.theme.AppColors
 import com.desarrollocreativo.vendedoras.ui.theme.Space
 import com.desarrollocreativo.vendedoras.ui.theme.money as formatMoney
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -79,6 +109,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -88,19 +119,35 @@ data class SaleUiState(
     val clientQuery: String = "",
     val clients: List<ClientSearchHit> = emptyList(),
     val client: ClientSearchHit? = null,
+    val lastClient: ClientSearchHit? = null,
     val productQuery: String = "",
     val products: List<Product> = emptyList(),
+    val catalog: List<Product> = emptyList(),
+    val favorites: List<Product> = emptyList(),
+    val favoriteIds: Set<Int> = emptySet(),
     val cart: List<CartLine> = emptyList(),
     val warehouses: List<WarehouseOption> = emptyList(),
     val error: String? = null,
     val saved: Boolean = false,
     val loading: Boolean = false,
-)
+    val busyClient: Boolean = false,
+) {
+    val gridProducts: List<Product>
+        get() = if (productQuery.trim().length >= 2) {
+            products
+        } else {
+            val favIds = favoriteIds
+            val favFirst = favorites.filter { it.id != null && it.id in favIds }
+            val rest = catalog.filter { it.id == null || it.id !in favIds }
+            (favFirst + rest).distinctBy { it.id }
+        }
+}
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class SaleViewModel @Inject constructor(
     private val repository: CatalogRepository,
+    private val posStore: PosStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SaleUiState())
     val state = _state.asStateFlow()
@@ -111,6 +158,19 @@ class SaleViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { repository.salesConfig() }.onSuccess { config ->
                 _state.update { it.copy(warehouses = config.warehouses.orEmpty()) }
+            }
+        }
+        viewModelScope.launch {
+            posStore.lastClient.collect { last ->
+                _state.update { it.copy(lastClient = last) }
+            }
+        }
+        viewModelScope.launch {
+            posStore.favoriteIds.collect { ids ->
+                _state.update { it.copy(favoriteIds = ids) }
+                if (_state.value.client != null && _state.value.productQuery.length < 2) {
+                    refreshFavorites(ids)
+                }
             }
         }
     }
@@ -134,20 +194,75 @@ class SaleViewModel @Inject constructor(
     }
 
     fun selectClient(client: ClientSearchHit) {
-        _state.update { it.copy(client = client, clients = emptyList(), clientQuery = client.fullName.orEmpty()) }
+        _state.update {
+            it.copy(
+                client = client,
+                clients = emptyList(),
+                clientQuery = client.fullName.orEmpty(),
+                error = null,
+            )
+        }
+        viewModelScope.launch { posStore.saveLastClient(client) }
+        loadCatalog()
+    }
+
+    fun useLastClient() {
+        val last = _state.value.lastClient ?: return
+        selectClient(last)
+    }
+
+    fun useConsumidorFinal(canCreate: Boolean) {
+        viewModelScope.launch {
+            _state.update { it.copy(busyClient = true, error = null) }
+            try {
+                val matches = (
+                    repository.searchClients("C/F") + repository.searchClients("CF") + repository.searchClients("Consumidor")
+                    ).distinctBy { it.id }
+                val found = matches.firstOrNull {
+                    val doc = it.nDocument.orEmpty().trim()
+                    doc.equals("C/F", true) || doc.equals("CF", true) || doc.equals("C\\/F", true)
+                } ?: matches.firstOrNull {
+                    it.fullName.orEmpty().contains("consumidor", ignoreCase = true)
+                }
+                when {
+                    found != null -> selectClient(found)
+                    canCreate -> {
+                        val created = repository.createClient("Consumidor Final", "C/F", "", 1)
+                        selectClient(created)
+                    }
+                    else -> _state.update {
+                        it.copy(error = "No hay cliente C/F. Crea uno o pide permiso de alta.")
+                    }
+                }
+            } catch (e: ApiException) {
+                _state.update { it.copy(error = e.message) }
+            } finally {
+                _state.update { it.copy(busyClient = false) }
+            }
+        }
     }
 
     fun clearClient() {
-        _state.update { it.copy(client = null, clientQuery = "", clients = emptyList(), products = emptyList(), productQuery = "") }
+        _state.update {
+            it.copy(
+                client = null,
+                clientQuery = "",
+                clients = emptyList(),
+                products = emptyList(),
+                productQuery = "",
+                catalog = emptyList(),
+            )
+        }
     }
 
     fun onProductQuery(value: String) {
         _state.update { it.copy(productQuery = value, error = null) }
         productJob?.cancel()
         productJob = viewModelScope.launch {
-            delay(400)
+            delay(350)
             if (value.length < 2) {
                 _state.update { it.copy(products = emptyList()) }
+                if (_state.value.client != null) loadCatalog()
                 return@launch
             }
             try {
@@ -159,7 +274,70 @@ class SaleViewModel @Inject constructor(
         }
     }
 
-    fun addProduct(product: Product, quantity: Double, unitId: Int, sucursaleId: Int?, discount: Double) {
+    fun loadCatalog() {
+        viewModelScope.launch {
+            try {
+                val (items, _) = repository.listProducts("", 1)
+                val ids = posStore.favoriteIds.first()
+                val favs = ids.mapNotNull { id -> runCatching { repository.showProduct(id) }.getOrNull() }
+                _state.update { it.copy(catalog = items, favorites = favs, favoriteIds = ids) }
+            } catch (e: ApiException) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    private suspend fun refreshFavorites(ids: Set<Int>) {
+        val favs = ids.mapNotNull { id -> runCatching { repository.showProduct(id) }.getOrNull() }
+        _state.update { it.copy(favorites = favs) }
+    }
+
+    fun toggleFavorite(product: Product) {
+        val id = product.id ?: return
+        viewModelScope.launch {
+            posStore.toggleFavorite(id)
+        }
+    }
+
+    fun onBarcode(code: String, sucursaleId: Int?) {
+        val trimmed = code.trim()
+        if (trimmed.isBlank()) return
+        if (_state.value.client == null) {
+            _state.update { it.copy(error = "Selecciona un cliente antes de escanear.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(error = null) }
+            try {
+                val products = repository.searchProducts(trimmed)
+                val match = products.firstOrNull { it.sku.equals(trimmed, ignoreCase = true) }
+                    ?: products.firstOrNull()
+                if (match == null) {
+                    _state.update { it.copy(error = "No hay producto con código $trimmed") }
+                    return@launch
+                }
+                val units = unitChoices(match)
+                val unitId = units.firstOrNull()?.first
+                if (unitId == null) {
+                    _state.update { it.copy(error = "El producto no tiene unidad configurada.") }
+                    return@launch
+                }
+                // Escaneo rápido: +1 sin diálogo (descuento 0; ajustar qty en carrito)
+                addProduct(match, 1.0, unitId, sucursaleId, 0.0, fromScan = true)
+            } catch (e: ApiException) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun addProduct(
+        product: Product,
+        quantity: Double,
+        unitId: Int,
+        sucursaleId: Int?,
+        discount: Double,
+        fromScan: Boolean = false,
+    ) {
         val current = _state.value
         if (current.client == null) {
             _state.update { it.copy(error = "Selecciona un cliente antes de agregar productos.") }
@@ -167,6 +345,12 @@ class SaleViewModel @Inject constructor(
         }
         if (quantity <= 0) {
             _state.update { it.copy(error = "La cantidad debe ser mayor a 0.") }
+            return
+        }
+        val existingIndex = current.cart.indexOfFirst { it.product.id == product.id && it.unitId == unitId }
+        if (existingIndex >= 0) {
+            changeQuantity(existingIndex, quantity, sucursaleId)
+            _state.update { it.copy(products = emptyList(), productQuery = "", error = null) }
             return
         }
         val units = unitChoices(product)
@@ -178,16 +362,12 @@ class SaleViewModel @Inject constructor(
         }
         if (product.disponibilidad == 2 && availableStock(product, warehouseId, unitId) < quantity) {
             val stock = availableStock(product, warehouseId, unitId)
-            _state.update { it.copy(error = "Stock insuficiente para '${product.title}'. Disponible: $stock, solicitado: $quantity") }
-            return
-        }
-        if (current.cart.any { it.product.id == product.id && it.unitId == unitId }) {
-            _state.update { it.copy(error = "Ese producto y unidad ya están en el carrito.") }
+            _state.update { it.copy(error = "Stock insuficiente para '${product.title}'. Disponible: $stock") }
             return
         }
         val typeClient = current.client.typeClient ?: 1
         val price = priceFor(product, typeClient, unitId, sucursaleId)
-        val unitDiscount = if (allowsDiscount(product)) discount.money().coerceAtLeast(0.0) else 0.0
+        val unitDiscount = if (allowsDiscount(product) && !fromScan) discount.money().coerceAtLeast(0.0) else 0.0
         val max = maxDiscountAmount(product, price)
         if (unitDiscount > max) {
             _state.update {
@@ -201,6 +381,36 @@ class SaleViewModel @Inject constructor(
         }
         val line = buildLine(product, unitId, unitName, warehouseId, quantity, price, unitDiscount)
         _state.update { it.copy(cart = it.cart + line, products = emptyList(), productQuery = "", error = null) }
+    }
+
+    fun changeQuantity(index: Int, delta: Double, sucursaleId: Int?) {
+        val current = _state.value
+        val line = current.cart.getOrNull(index) ?: return
+        val newQty = (line.quantity + delta).money()
+        if (newQty <= 0) {
+            removeLine(index)
+            return
+        }
+        if (line.product.disponibilidad == 2 && availableStock(line.product, line.warehouseId, line.unitId) < newQty) {
+            val stock = availableStock(line.product, line.warehouseId, line.unitId)
+            _state.update { it.copy(error = "Stock insuficiente. Disponible: $stock") }
+            return
+        }
+        val rebuilt = buildLine(
+            product = line.product,
+            unitId = line.unitId,
+            unitName = line.unitName,
+            warehouseId = line.warehouseId,
+            quantity = newQty,
+            price = line.price,
+            discount = line.discount,
+        )
+        _state.update {
+            it.copy(
+                cart = it.cart.mapIndexed { i, item -> if (i == index) rebuilt else item },
+                error = null,
+            )
+        }
     }
 
     fun removeLine(index: Int) {
@@ -285,7 +495,18 @@ class SaleViewModel @Inject constructor(
                         description = "",
                     ),
                 )
-                _state.update { SaleUiState(warehouses = current.warehouses, saved = true) }
+                _state.update {
+                    it.copy(
+                        cart = emptyList(),
+                        saved = true,
+                        loading = false,
+                        client = client,
+                        lastClient = client,
+                        productQuery = "",
+                        products = emptyList(),
+                    )
+                }
+                loadCatalog()
             } catch (e: ApiException) {
                 _state.update { it.copy(loading = false, error = e.message) }
             }
@@ -294,6 +515,10 @@ class SaleViewModel @Inject constructor(
 
     fun dismissSaved() {
         _state.update { it.copy(saved = false) }
+    }
+
+    fun notify(message: String) {
+        _state.update { it.copy(error = message) }
     }
 }
 
@@ -304,6 +529,7 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
     var clientDialog by remember { mutableStateOf(false) }
     var pendingProduct by remember { mutableStateOf<Product?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val total = state.cart.sumOf { it.lineTotal }
     val igv = state.cart.sumOf { it.igvUnit * it.quantity }
     val discountTotal = state.cart.sumOf { it.discountTotal }
@@ -315,6 +541,26 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
         title = "Vender",
         subtitle = session.sucursaleName ?: "Nueva venta",
         snackbarHostState = snackbar,
+        actions = {
+            if (state.client != null) {
+                IconButton(
+                    onClick = {
+                        val activity = context as? Activity
+                        if (activity == null) {
+                            viewModel.notify("No se pudo abrir el escáner.")
+                            return@IconButton
+                        }
+                        startBarcodeScan(
+                            activity = activity,
+                            onCode = { code -> viewModel.onBarcode(code, session.sucursaleId) },
+                            onError = viewModel::notify,
+                        )
+                    },
+                ) {
+                    Icon(Icons.Default.QrCodeScanner, contentDescription = "Escanear código")
+                }
+            }
+        },
         bottomBar = {
             if (state.cart.isNotEmpty()) {
                 val discountLabel = if (discountTotal > 0) " · Desc. ${formatMoney(discountTotal)}" else ""
@@ -328,11 +574,15 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
             }
         },
     ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).imePadding(),
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            item { SectionLabel("1 · Cliente") }
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("1 · Cliente") }
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 if (state.client != null) {
                     SelectionCard(
                         title = state.client!!.fullName.orEmpty(),
@@ -340,25 +590,55 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                         onClear = viewModel::clearClient,
                     )
                 } else {
-                    SearchField(
-                        value = state.clientQuery,
-                        onValueChange = viewModel::onClientQuery,
-                        label = "Buscar por nombre o documento",
-                        supporting = "Escribe al menos 2 caracteres.",
-                        modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
-                    )
-                    if (session.can("register_client")) {
-                        TextButton(
-                            onClick = { clientDialog = true },
-                            modifier = Modifier.padding(horizontal = Space.screen),
+                    Column {
+                        Row(
+                            Modifier.padding(horizontal = Space.screen),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Crear cliente nuevo")
+                            FilterChip(
+                                selected = false,
+                                onClick = { viewModel.useConsumidorFinal(session.can("register_client")) },
+                                enabled = !state.busyClient,
+                                label = { Text("Cliente C/F") },
+                            )
+                            if (state.lastClient != null) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = viewModel::useLastClient,
+                                    label = {
+                                        Text(
+                                            "Último: ${state.lastClient!!.fullName.orEmpty().take(18)}",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        SearchField(
+                            value = state.clientQuery,
+                            onValueChange = viewModel::onClientQuery,
+                            label = "Buscar por nombre o documento",
+                            supporting = "Escribe al menos 2 caracteres.",
+                            modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
+                        )
+                        if (session.can("register_client")) {
+                            TextButton(
+                                onClick = { clientDialog = true },
+                                modifier = Modifier.padding(horizontal = Space.screen),
+                            ) {
+                                Text("Crear cliente nuevo")
+                            }
                         }
                     }
                 }
             }
             if (state.client == null) {
-                items(state.clients) { client ->
+                items(
+                    items = state.clients,
+                    span = { GridItemSpan(maxLineSpan) },
+                    key = { "c-${it.id}" },
+                ) { client ->
                     ListRow(
                         title = client.fullName.orEmpty(),
                         subtitle = client.nDocument.orEmpty(),
@@ -366,26 +646,70 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                     )
                 }
             }
-            item { SectionLabel("2 · Productos") }
-            item {
-                SearchField(
-                    value = state.productQuery,
-                    onValueChange = viewModel::onProductQuery,
-                    label = "Buscar producto o SKU",
-                    enabled = state.client != null,
-                    supporting = if (state.client == null) "Primero elige un cliente." else "Toca un resultado para agregar.",
-                    modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
+
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SectionLabel(
+                    "2 · Productos",
+                    trailing = {
+                        if (state.client != null) {
+                            TextButton(onClick = {
+                                val activity = context as? Activity
+                                if (activity == null) {
+                                    viewModel.notify("No se pudo abrir el escáner.")
+                                    return@TextButton
+                                }
+                                startBarcodeScan(
+                                    activity = activity,
+                                    onCode = { code -> viewModel.onBarcode(code, session.sucursaleId) },
+                                    onError = viewModel::notify,
+                                )
+                            }) {
+                                Text("Escanear")
+                            }
+                        }
+                    },
                 )
             }
-            items(state.products) { product ->
-                ListRow(
-                    title = product.title.orEmpty(),
-                    subtitle = "SKU ${product.sku.orEmpty()}",
-                    trailing = formatMoney(product.priceGeneral),
-                    onClick = { pendingProduct = product },
-                )
+            if (state.client != null) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SearchField(
+                        value = state.productQuery,
+                        onValueChange = viewModel::onProductQuery,
+                        label = "Buscar o escanear SKU",
+                        supporting = "Toca una tarjeta para agregar. ★ = favorito.",
+                        modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
+                    )
+                }
+                if (state.gridProducts.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        EmptyState(
+                            title = "Sin productos para mostrar",
+                            body = "Busca por nombre/SKU, marca favoritos o escanea un código.",
+                            icon = Icons.Default.PointOfSale,
+                            modifier = Modifier.padding(horizontal = Space.screen),
+                        )
+                    }
+                }
+                items(state.gridProducts, key = { "p-${it.id}-${it.sku}" }) { product ->
+                    ProductCard(
+                        product = product,
+                        favorite = product.id != null && product.id in state.favoriteIds,
+                        onToggleFavorite = { viewModel.toggleFavorite(product) },
+                        onClick = { pendingProduct = product },
+                    )
+                }
+            } else {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    EmptyState(
+                        title = "Elige un cliente",
+                        body = "Usa C/F, el último cliente o búscala para empezar a vender.",
+                        icon = Icons.Default.PointOfSale,
+                        modifier = Modifier.padding(horizontal = Space.screen),
+                    )
+                }
             }
-            item {
+
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 SectionLabel(
                     "3 · Carrito",
                     trailing = {
@@ -395,27 +719,27 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                     },
                 )
             }
-            if (state.cart.isEmpty() && state.products.isEmpty() && state.clients.isEmpty()) {
-                item {
-                    EmptyState(
-                        title = "Lista para vender",
-                        body = "Elige cliente → agrega productos → cobra en contado o crédito.",
-                        icon = Icons.Default.PointOfSale,
-                        modifier = Modifier.padding(horizontal = Space.screen),
+            itemsIndexed(
+                items = state.cart,
+                span = { _, _ -> GridItemSpan(maxLineSpan) },
+                key = { index, line -> "cart-${line.product.id}-${line.unitId}-$index" },
+            ) { index, line ->
+                CartLineRow(
+                    line = line,
+                    onMinus = { viewModel.changeQuantity(index, -1.0, session.sucursaleId) },
+                    onPlus = { viewModel.changeQuantity(index, 1.0, session.sucursaleId) },
+                    onRemove = { viewModel.removeLine(index) },
+                )
+            }
+            if (state.cart.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        "El carrito está vacío.",
+                        modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            items(state.cart) { line ->
-                val discountPart = if (line.discount > 0) " · −${formatMoney(line.discount)} desc." else ""
-                ListRow(
-                    title = line.product.title.orEmpty(),
-                    subtitle = "${line.quantity} ${line.unitName} · ${formatMoney(line.price)} c/u$discountPart",
-                    trailing = formatMoney(line.lineTotal),
-                    action = "Quitar",
-                    onAction = { viewModel.removeLine(state.cart.indexOf(line)) },
-                )
-            }
-            item { Spacer(Modifier.height(24.dp)) }
         }
     }
     if (clientDialog) {
@@ -454,18 +778,166 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
     if (state.saved) {
         com.desarrollocreativo.vendedoras.ui.components.ConfirmDialog(
             title = "Venta registrada",
-            body = "Ya quedó guardada. Puedes empezar otra.",
-            confirmLabel = "Nueva venta",
+            body = "Lista para la siguiente. El cliente se mantiene seleccionado.",
+            confirmLabel = "Seguir vendiendo",
             dismissLabel = "Cerrar",
-            onConfirm = {
-                sheet = false
-                viewModel.dismissSaved()
-            },
-            onDismiss = {
-                sheet = false
-                viewModel.dismissSaved()
-            },
+            onConfirm = { viewModel.dismissSaved() },
+            onDismiss = { viewModel.dismissSaved() },
         )
+    }
+}
+
+private fun startBarcodeScan(
+    activity: Activity,
+    onCode: (String) -> Unit,
+    onError: (String) -> Unit,
+) {
+    val options = GmsBarcodeScannerOptions.Builder()
+        .setBarcodeFormats(
+            Barcode.FORMAT_EAN_13,
+            Barcode.FORMAT_EAN_8,
+            Barcode.FORMAT_UPC_A,
+            Barcode.FORMAT_UPC_E,
+            Barcode.FORMAT_CODE_128,
+            Barcode.FORMAT_CODE_39,
+            Barcode.FORMAT_QR_CODE,
+        )
+        .enableAutoZoom()
+        .build()
+    val scanner = GmsBarcodeScanning.getClient(activity, options)
+    scanner.startScan()
+        .addOnSuccessListener { barcode ->
+            val value = barcode.rawValue?.trim().orEmpty()
+            if (value.isEmpty()) onError("Código vacío.") else onCode(value)
+        }
+        .addOnFailureListener { error ->
+            onError(error.message ?: "No se pudo escanear. ¿Play Services actualizado?")
+        }
+}
+
+@Composable
+private fun ProductCard(
+    product: Product,
+    favorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Column {
+            Box {
+                if (!product.imagen.isNullOrBlank()) {
+                    AsyncImage(
+                        model = product.imagen,
+                        contentDescription = product.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(MaterialTheme.shapes.medium),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .background(AppColors.accentSoft),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            product.title.orEmpty().take(1).uppercase(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                ) {
+                    Icon(
+                        imageVector = if (favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        contentDescription = "Favorito",
+                        tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    product.title.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "SKU ${product.sku.orEmpty()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Text(
+                    formatMoney(product.priceGeneral),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartLineRow(
+    line: CartLine,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val discountPart = if (line.discount > 0) " · −${formatMoney(line.discount)}" else ""
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.screen, vertical = 4.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = Space.mid, vertical = Space.mid),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(line.product.title.orEmpty(), style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                Text(
+                    "${formatMoney(line.price)} c/u$discountPart · ${line.unitName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(formatMoney(line.lineTotal), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onMinus) {
+                    Icon(Icons.Default.Remove, contentDescription = "Menos")
+                }
+                Text(
+                    line.quantity.toInt().takeIf { it.toDouble() == line.quantity }?.toString()
+                        ?: line.quantity.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                IconButton(onClick = onPlus) {
+                    Icon(Icons.Default.Add, contentDescription = "Más")
+                }
+            }
+            TextButton(onClick = onRemove) { Text("Quitar") }
+        }
     }
 }
 
@@ -734,7 +1206,7 @@ fun MySalesScreen(viewModel: MySalesViewModel = hiltViewModel()) {
                 )
             }
             LazyColumn(Modifier.weight(1f)) {
-                items(state.items, key = { it.id ?: it.hashCode() }) { sale ->
+                lazyListItems(state.items, key = { it.id ?: it.hashCode() }) { sale ->
                     ListRow(
                         title = sale.client?.fullName ?: "Cliente",
                         subtitle = sale.createdAt.orEmpty(),
