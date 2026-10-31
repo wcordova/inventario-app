@@ -1,27 +1,32 @@
 package com.desarrollocreativo.vendedoras.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,8 +40,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.desarrollocreativo.vendedoras.ui.theme.AppColors
 import com.desarrollocreativo.vendedoras.ui.theme.Space
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,11 +52,13 @@ import com.desarrollocreativo.vendedoras.ui.theme.Space
 fun ScreenScaffold(
     title: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
-    content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
         modifier = modifier,
@@ -56,7 +66,18 @@ fun ScreenScaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                title = {
+                    Column {
+                        Text(title, style = MaterialTheme.typography.titleLarge)
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 navigationIcon = {
                     if (onBack != null) {
@@ -65,6 +86,7 @@ fun ScreenScaffold(
                         }
                     }
                 },
+                actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
@@ -89,7 +111,12 @@ fun PrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.defaultMinSize(minHeight = 52.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     ) {
         if (loading) {
             CircularProgressIndicator(
@@ -98,7 +125,7 @@ fun PrimaryButton(
                 color = MaterialTheme.colorScheme.onPrimary,
             )
         } else {
-            Text(text)
+            Text(text, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -113,9 +140,10 @@ fun SecondaryButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.defaultMinSize(minHeight = 52.dp),
     ) {
-        Text(text)
+        Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -129,8 +157,10 @@ fun AppTextField(
     supporting: String? = null,
     singleLine: Boolean = true,
     enabled: Boolean = true,
+    leadingIcon: ImageVector? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions =
+        androidx.compose.foundation.text.KeyboardOptions.Default,
 ) {
     OutlinedTextField(
         value = value,
@@ -140,24 +170,109 @@ fun AppTextField(
         singleLine = singleLine,
         enabled = enabled,
         isError = error != null,
+        shape = MaterialTheme.shapes.medium,
+        leadingIcon = leadingIcon?.let {
+            { Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        },
         supportingText = {
             val message = error ?: supporting
             if (!message.isNullOrBlank()) Text(message)
         },
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        ),
     )
 }
 
 @Composable
-fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxWidth().padding(vertical = Space.section),
-        verticalArrangement = Arrangement.spacedBy(Space.tight),
+fun SearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    supporting: String? = null,
+) {
+    AppTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        modifier = modifier,
+        enabled = enabled,
+        supporting = supporting,
+        leadingIcon = Icons.Default.Search,
+    )
+}
+
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.screen, vertical = Space.tight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+        Text(
+            text.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun EmptyState(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(Space.section),
+        verticalArrangement = Arrangement.spacedBy(Space.tight),
+        horizontalAlignment = Alignment.Start,
+    ) {
+        if (icon != null) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(AppColors.accentSoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+fun StatusChip(text: String, emphasis: Boolean = false) {
+    val bg = if (emphasis) AppColors.accentSoft else MaterialTheme.colorScheme.secondaryContainer
+    val fg = if (emphasis) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = fg,
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -171,35 +286,91 @@ fun ListRow(
     onAction: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     leading: @Composable (RowScope.() -> Unit)? = null,
+    badge: String? = null,
 ) {
+    val shape = MaterialTheme.shapes.medium
+    val border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .padding(horizontal = Space.screen, vertical = 4.dp)
     val body: @Composable () -> Unit = {
-        Column {
-            Row(
-                modifier = Modifier.defaultMinSize(minHeight = 64.dp).padding(horizontal = Space.screen, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (leading != null) leading()
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    if (subtitle.isNotBlank()) {
-                        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        Row(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 72.dp)
+                .padding(horizontal = Space.mid, vertical = Space.mid),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (leading != null) leading()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                if (!trailing.isNullOrBlank()) {
-                    Text(trailing, style = MaterialTheme.typography.labelLarge)
-                }
-                if (!action.isNullOrBlank() && onAction != null) {
-                    TextButton(onClick = onAction) { Text(action) }
+                if (!badge.isNullOrBlank()) {
+                    StatusChip(badge, emphasis = true)
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+            if (!trailing.isNullOrBlank()) {
+                Text(trailing, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            if (!action.isNullOrBlank() && onAction != null) {
+                TextButton(onClick = onAction) { Text(action) }
+            }
         }
     }
     if (onClick != null) {
-        Surface(onClick = onClick, color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth(), content = body)
+        Surface(
+            onClick = onClick,
+            color = MaterialTheme.colorScheme.surface,
+            shape = shape,
+            border = border,
+            modifier = rowModifier,
+            content = body,
+        )
     } else {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxWidth(), content = body)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = shape,
+            border = border,
+            modifier = rowModifier,
+            content = body,
+        )
+    }
+}
+
+@Composable
+fun SelectionCard(
+    title: String,
+    subtitle: String,
+    onClear: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = AppColors.accentSoft,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.screen, vertical = Space.tight),
+    ) {
+        Row(
+            Modifier.padding(horizontal = Space.mid, vertical = Space.mid),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            if (onClear != null) {
+                TextButton(onClick = onClear) { Text("Cambiar") }
+            }
+        }
     }
 }
 
@@ -211,15 +382,21 @@ fun TotalsBar(
     onAction: () -> Unit,
     enabled: Boolean = true,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        shadowElevation = 8.dp,
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Space.screen, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(amount, style = MaterialTheme.typography.titleLarge)
+                Text(amount, style = MaterialTheme.typography.headlineSmall)
             }
             PrimaryButton(text = action, onClick = onAction, enabled = enabled)
         }
@@ -237,12 +414,11 @@ fun ConfirmDialog(
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.large,
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors()) {
-                Text(confirmLabel)
-            }
+            Button(onClick = onConfirm) { Text(confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismissLabel) } },
     )
@@ -265,4 +441,19 @@ fun FormColumn(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         content = content,
     )
+}
+
+@Composable
+fun InfoRow(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(Space.mid),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
 }

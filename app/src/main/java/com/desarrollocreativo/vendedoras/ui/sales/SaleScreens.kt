@@ -2,16 +2,20 @@ package com.desarrollocreativo.vendedoras.ui.sales
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +60,11 @@ import com.desarrollocreativo.vendedoras.ui.components.EmptyState
 import com.desarrollocreativo.vendedoras.ui.components.ListRow
 import com.desarrollocreativo.vendedoras.ui.components.PrimaryButton
 import com.desarrollocreativo.vendedoras.ui.components.ScreenScaffold
+import com.desarrollocreativo.vendedoras.ui.components.SearchField
+import com.desarrollocreativo.vendedoras.ui.components.SectionLabel
+import com.desarrollocreativo.vendedoras.ui.components.SelectionCard
 import com.desarrollocreativo.vendedoras.ui.components.ShowError
+import com.desarrollocreativo.vendedoras.ui.components.StatusChip
 import com.desarrollocreativo.vendedoras.ui.components.TotalsBar
 import com.desarrollocreativo.vendedoras.ui.theme.Space
 import com.desarrollocreativo.vendedoras.ui.theme.money as formatMoney
@@ -125,6 +133,10 @@ class SaleViewModel @Inject constructor(
 
     fun selectClient(client: ClientSearchHit) {
         _state.update { it.copy(client = client, clients = emptyList(), clientQuery = client.fullName.orEmpty()) }
+    }
+
+    fun clearClient() {
+        _state.update { it.copy(client = null, clientQuery = "", clients = emptyList(), products = emptyList(), productQuery = "") }
     }
 
     fun onProductQuery(value: String) {
@@ -285,11 +297,12 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
     }
     ScreenScaffold(
         title = "Vender",
+        subtitle = session.sucursaleName ?: "Nueva venta",
         snackbarHostState = snackbar,
         bottomBar = {
             if (state.cart.isNotEmpty()) {
                 TotalsBar(
-                    label = "IGV ${formatMoney(igv)}",
+                    label = "IGV ${formatMoney(igv)} · ${state.cart.size} ítem(s)",
                     amount = formatMoney(total),
                     action = "Cobrar",
                     onAction = { sheet = true },
@@ -301,34 +314,49 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
         LazyColumn(
             Modifier.fillMaxSize().padding(padding).imePadding(),
         ) {
+            item { SectionLabel("1 · Cliente") }
             item {
-                AppTextField(
-                    value = state.clientQuery,
-                    onValueChange = viewModel::onClientQuery,
-                    label = if (state.client == null) "Buscar cliente" else "Cliente",
-                    supporting = state.client?.let { "${it.nDocument.orEmpty()} · ${if (it.typeClient == 2) "Empresa" else "Final"}" },
-                    modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
-                )
-                if (session.can("register_client")) {
-                    TextButton(onClick = { clientDialog = true }, modifier = Modifier.padding(horizontal = Space.tight)) {
-                        Text("Crear cliente")
+                if (state.client != null) {
+                    SelectionCard(
+                        title = state.client!!.fullName.orEmpty(),
+                        subtitle = "${state.client!!.nDocument.orEmpty()} · ${if (state.client!!.typeClient == 2) "Empresa" else "Final"}",
+                        onClear = viewModel::clearClient,
+                    )
+                } else {
+                    SearchField(
+                        value = state.clientQuery,
+                        onValueChange = viewModel::onClientQuery,
+                        label = "Buscar por nombre o documento",
+                        supporting = "Escribe al menos 2 caracteres.",
+                        modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
+                    )
+                    if (session.can("register_client")) {
+                        TextButton(
+                            onClick = { clientDialog = true },
+                            modifier = Modifier.padding(horizontal = Space.screen),
+                        ) {
+                            Text("Crear cliente nuevo")
+                        }
                     }
                 }
             }
-            items(state.clients) { client ->
-                ListRow(
-                    title = client.fullName.orEmpty(),
-                    subtitle = client.nDocument.orEmpty(),
-                    onClick = { viewModel.selectClient(client) },
-                )
+            if (state.client == null) {
+                items(state.clients) { client ->
+                    ListRow(
+                        title = client.fullName.orEmpty(),
+                        subtitle = client.nDocument.orEmpty(),
+                        onClick = { viewModel.selectClient(client) },
+                    )
+                }
             }
+            item { SectionLabel("2 · Productos") }
             item {
-                AppTextField(
+                SearchField(
                     value = state.productQuery,
                     onValueChange = viewModel::onProductQuery,
-                    label = "Buscar producto",
+                    label = "Buscar producto o SKU",
                     enabled = state.client != null,
-                    supporting = if (state.client == null) "Primero elige un cliente." else null,
+                    supporting = if (state.client == null) "Primero elige un cliente." else "Toca un resultado para agregar.",
                     modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
                 )
             }
@@ -340,11 +368,22 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                     onClick = { pendingProduct = product },
                 )
             }
+            item {
+                SectionLabel(
+                    "3 · Carrito",
+                    trailing = {
+                        if (state.cart.isNotEmpty()) {
+                            StatusChip("${state.cart.size}", emphasis = true)
+                        }
+                    },
+                )
+            }
             if (state.cart.isEmpty() && state.products.isEmpty() && state.clients.isEmpty()) {
                 item {
                     EmptyState(
                         title = "Lista para vender",
-                        body = "Busca un cliente, agrega productos y cobra en contado o crédito.",
+                        body = "Elige cliente → agrega productos → cobra en contado o crédito.",
+                        icon = Icons.Default.PointOfSale,
                         modifier = Modifier.padding(horizontal = Space.screen),
                     )
                 }
@@ -352,12 +391,13 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
             items(state.cart) { line ->
                 ListRow(
                     title = line.product.title.orEmpty(),
-                    subtitle = "${line.quantity} ${line.unitName}",
+                    subtitle = "${line.quantity} ${line.unitName} · ${formatMoney(line.price)} c/u",
                     trailing = formatMoney(line.lineTotal),
                     action = "Quitar",
                     onAction = { viewModel.removeLine(state.cart.indexOf(line)) },
                 )
             }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
     if (clientDialog) {
@@ -511,14 +551,17 @@ private fun ChargeSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             Modifier.padding(horizontal = Space.screen, vertical = Space.tight).imePadding(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(formatMoney(total), style = MaterialTheme.typography.headlineSmall)
+            Text("Cobrar venta", style = MaterialTheme.typography.titleLarge)
+            Text(formatMoney(total), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
             Text(
-                "Al registrar, la venta queda guardada y descuenta stock.",
+                "Al confirmar, se guarda la venta y se descuenta stock.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
             )
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Text("Forma de pago", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !credit, onClick = { credit = false }, label = { Text("Contado") })
                 FilterChip(selected = credit, onClick = { credit = true }, label = { Text("Crédito") })
@@ -601,7 +644,11 @@ fun MySalesScreen(viewModel: MySalesViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     ShowError(state.error, snackbar)
-    ScreenScaffold(title = "Mis ventas", snackbarHostState = snackbar) { padding ->
+    ScreenScaffold(
+        title = "Mis ventas",
+        subtitle = if (state.todayOnly) "Resumen del día" else "Últimas registradas",
+        snackbarHostState = snackbar,
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
                 Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
@@ -611,11 +658,16 @@ fun MySalesScreen(viewModel: MySalesViewModel = hiltViewModel()) {
                 FilterChip(selected = !state.todayOnly, onClick = { viewModel.toggle(false) }, label = { Text("Recientes") })
             }
             if (state.loading) {
-                Text("Cargando…", modifier = Modifier.padding(horizontal = Space.screen))
+                Text(
+                    "Cargando…",
+                    modifier = Modifier.padding(horizontal = Space.screen),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else if (state.items.isEmpty() && state.error == null) {
                 EmptyState(
                     title = if (state.todayOnly) "Sin ventas hoy" else "Sin ventas recientes",
                     body = "Cuando registres una venta, aparecerá aquí.",
+                    icon = Icons.Default.PointOfSale,
                     modifier = Modifier.padding(horizontal = Space.screen),
                 )
             }
@@ -623,8 +675,9 @@ fun MySalesScreen(viewModel: MySalesViewModel = hiltViewModel()) {
                 items(state.items, key = { it.id ?: it.hashCode() }) { sale ->
                     ListRow(
                         title = sale.client?.fullName ?: "Cliente",
-                        subtitle = "${sale.createdAt.orEmpty()} · ${paymentLabel(sale.statePayment)}",
+                        subtitle = sale.createdAt.orEmpty(),
                         trailing = formatMoney(sale.total),
+                        badge = paymentLabel(sale.statePayment),
                     )
                 }
             }

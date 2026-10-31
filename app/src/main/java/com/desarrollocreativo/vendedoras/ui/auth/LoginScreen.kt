@@ -1,20 +1,33 @@
 package com.desarrollocreativo.vendedoras.ui.auth
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -27,8 +40,8 @@ import com.desarrollocreativo.vendedoras.BuildConfig
 import com.desarrollocreativo.vendedoras.core.ApiException
 import com.desarrollocreativo.vendedoras.data.AuthRepository
 import com.desarrollocreativo.vendedoras.ui.components.AppTextField
-import com.desarrollocreativo.vendedoras.ui.components.FormColumn
 import com.desarrollocreativo.vendedoras.ui.components.PrimaryButton
+import com.desarrollocreativo.vendedoras.ui.theme.AppColors
 import com.desarrollocreativo.vendedoras.ui.theme.Space
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -100,53 +113,92 @@ class LoginViewModel @Inject constructor(
 @Composable
 fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    FormColumn(
+    Column(
         Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .imePadding()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(Space.screen),
     ) {
-        Spacer(Modifier.height(36.dp))
-        Text("Vendedoras", style = MaterialTheme.typography.headlineLarge)
-        Text(
-            "Entra con tu correo para vender.",
-            modifier = Modifier.padding(top = Space.tight, bottom = Space.section),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (state.showTenant) {
-            AppTextField(
-                value = state.tenant,
-                onValueChange = { viewModel.update(tenant = it) },
-                label = "Empresa",
-                error = state.tenantError,
-                supporting = "Identificador de la tienda, por ejemplo demo.",
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        Spacer(Modifier.height(28.dp))
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(AppColors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Default.PointOfSale,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp),
             )
         }
-        AppTextField(
-            value = state.email,
-            onValueChange = { viewModel.update(email = it) },
-            label = "Correo",
-            error = state.emailError,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+        Spacer(Modifier.height(Space.mid))
+        Text("Vendedoras", style = MaterialTheme.typography.displaySmall)
+        Text(
+            "Vende rápido. Gestiona productos. Todo en un solo lugar.",
+            modifier = Modifier.padding(top = Space.tight, bottom = Space.section),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
         )
-        AppTextField(
-            value = state.password,
-            onValueChange = { viewModel.update(password = it) },
-            label = "Contraseña",
-            error = state.passwordError,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-        )
-        state.error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.tight))
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(Space.screen), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Iniciar sesión", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Usa tu correo de la tienda.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = Space.tight),
+                )
+                if (state.showTenant) {
+                    AppTextField(
+                        value = state.tenant,
+                        onValueChange = { viewModel.update(tenant = it) },
+                        label = "Empresa",
+                        error = state.tenantError,
+                        supporting = "Solo en desarrollo. Ej. demo",
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    )
+                }
+                AppTextField(
+                    value = state.email,
+                    onValueChange = { viewModel.update(email = it) },
+                    label = "Correo",
+                    error = state.emailError,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                )
+                AppTextField(
+                    value = state.password,
+                    onValueChange = { viewModel.update(password = it) },
+                    label = "Contraseña",
+                    error = state.passwordError,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                )
+                state.error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = Space.tight),
+                    )
+                }
+                PrimaryButton(
+                    text = "Entrar",
+                    onClick = viewModel::submit,
+                    loading = state.loading,
+                    modifier = Modifier.fillMaxWidth().padding(top = Space.mid),
+                )
+            }
         }
-        PrimaryButton(
-            text = "Entrar",
-            onClick = viewModel::submit,
-            loading = state.loading,
-            modifier = Modifier.fillMaxWidth().padding(top = Space.section, bottom = Space.section),
-        )
     }
 }

@@ -17,17 +17,21 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -42,12 +46,11 @@ import com.desarrollocreativo.vendedoras.ui.components.EmptyState
 import com.desarrollocreativo.vendedoras.ui.components.ListRow
 import com.desarrollocreativo.vendedoras.ui.components.PrimaryButton
 import com.desarrollocreativo.vendedoras.ui.components.ScreenScaffold
+import com.desarrollocreativo.vendedoras.ui.components.SearchField
 import com.desarrollocreativo.vendedoras.ui.components.SecondaryButton
 import com.desarrollocreativo.vendedoras.ui.components.ShowError
 import com.desarrollocreativo.vendedoras.ui.theme.Space
 import com.desarrollocreativo.vendedoras.ui.theme.money
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.remember
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.FlowPreview
@@ -123,17 +126,22 @@ fun ProductListScreen(
     ShowError(state.error, snackbar)
     ScreenScaffold(
         title = "Productos",
+        subtitle = "Catálogo de la tienda",
         snackbarHostState = snackbar,
         floatingActionButton = {
             if (canCreate) {
-                FloatingActionButton(onClick = { onOpen(null) }) {
+                FloatingActionButton(
+                    onClick = { onOpen(null) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
                     Icon(Icons.Default.Add, contentDescription = "Nuevo producto")
                 }
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            AppTextField(
+            SearchField(
                 value = state.query,
                 onValueChange = viewModel::onQuery,
                 label = "Buscar título o SKU",
@@ -143,6 +151,7 @@ fun ProductListScreen(
                 EmptyState(
                     title = "Sin productos",
                     body = "Prueba otra búsqueda o registra uno con el botón +.",
+                    icon = Icons.Default.Inventory2,
                     modifier = Modifier.padding(horizontal = Space.screen),
                 )
             }
@@ -162,7 +171,9 @@ fun ProductListScreen(
                                 AsyncImage(
                                     model = product.imagen,
                                     contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(MaterialTheme.shapes.small),
                                     contentScale = ContentScale.Crop,
                                 )
                             }
@@ -173,9 +184,13 @@ fun ProductListScreen(
                 }
                 item {
                     if (state.loading) {
-                        Text("Cargando…", modifier = Modifier.padding(Space.screen))
+                        Text(
+                            "Cargando…",
+                            modifier = Modifier.padding(Space.screen),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } else if (state.page < state.totalPages) {
-                        TextButton(onClick = viewModel::loadMore, modifier = Modifier.padding(horizontal = Space.tight)) {
+                        TextButton(onClick = viewModel::loadMore, modifier = Modifier.padding(horizontal = Space.screen)) {
                             Text("Cargar más")
                         }
                     }
@@ -317,8 +332,12 @@ fun ProductFormScreen(productId: Int?, onDone: () -> Unit, viewModel: ProductFor
                 AsyncImage(
                     model = preview,
                     contentDescription = "Vista previa",
-                    modifier = Modifier.fillMaxWidth().height(160.dp).padding(vertical = Space.tight),
-                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .padding(vertical = Space.tight)
+                        .clip(MaterialTheme.shapes.large),
+                    contentScale = ContentScale.Crop,
                 )
             }
             TextButton(onClick = { picker.launch("image/*") }) { Text("Elegir foto") }
