@@ -13,10 +13,16 @@ data class CartLine(
     val warehouseId: Int,
     val quantity: Double,
     val price: Double,
+    /** Descuento monetario por unidad (misma semántica que admin). */
+    val discount: Double,
     val igvUnit: Double,
+    /** Precio unitario neto: price - discount + igv. */
     val lineSubtotal: Double,
+    /** lineSubtotal × quantity. */
     val lineTotal: Double,
-)
+) {
+    val discountTotal: Double get() = (discount * quantity).money()
+}
 
 fun unitChoices(product: Product): List<Pair<Int, String>> {
     val fromStock = product.warehouses.orEmpty().mapNotNull { row ->
@@ -53,12 +59,46 @@ fun warehouseFor(
     return match?.warehouseId ?: branch.firstOrNull() ?: rows.firstOrNull { it.unitId == unitId }?.warehouseId
 }
 
-fun buildLine(product: Product, unitId: Int, unitName: String, warehouseId: Int, quantity: Double, price: Double): CartLine {
-    val iva = product.importeIva ?: 0.0
-    val igv = (price * (iva / 100.0)).money()
-    val subtotal = (price + igv).money()
+fun allowsDiscount(product: Product): Boolean = product.isDiscount == 2
+
+/** Monto máximo de descuento por unidad (max_discount es porcentaje del precio). */
+fun maxDiscountAmount(product: Product, price: Double): Double {
+    if (!allowsDiscount(product)) return 0.0
+    val percent = product.maxDiscount ?: 0.0
+    return (price * (percent / 100.0)).money()
+}
+
+/**
+ * Alineado a admin (`sales/add.vue`):
+ * IGV sobre precio; subtotal unitario = price - discount + igv; total = subtotal × qty.
+ */
+fun buildLine(
+    product: Product,
+    unitId: Int,
+    unitName: String,
+    warehouseId: Int,
+    quantity: Double,
+    price: Double,
+    discount: Double = 0.0,
+): CartLine {
+    val unitPrice = price.money()
+    val unitDiscount = discount.money().coerceAtLeast(0.0)
+    val iva = if (product.taxSelected == 2) 0.0 else (product.importeIva ?: 0.0)
+    val igv = (unitPrice * (iva / 100.0)).money()
+    val subtotal = (unitPrice - unitDiscount + igv).money()
     val total = (subtotal * quantity).money()
-    return CartLine(product, unitId, unitName, warehouseId, quantity, price.money(), igv, subtotal, total)
+    return CartLine(
+        product = product,
+        unitId = unitId,
+        unitName = unitName,
+        warehouseId = warehouseId,
+        quantity = quantity,
+        price = unitPrice,
+        discount = unitDiscount,
+        igvUnit = igv,
+        lineSubtotal = subtotal,
+        lineTotal = total,
+    )
 }
 
 fun availableStock(product: Product, warehouseId: Int, unitId: Int): Double {

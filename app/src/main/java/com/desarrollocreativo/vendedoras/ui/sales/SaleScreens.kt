@@ -41,8 +41,10 @@ import com.desarrollocreativo.vendedoras.core.ApiException
 import com.desarrollocreativo.vendedoras.core.Session
 import com.desarrollocreativo.vendedoras.data.CatalogRepository
 import com.desarrollocreativo.vendedoras.domain.CartLine
+import com.desarrollocreativo.vendedoras.domain.allowsDiscount
 import com.desarrollocreativo.vendedoras.domain.availableStock
 import com.desarrollocreativo.vendedoras.domain.buildLine
+import com.desarrollocreativo.vendedoras.domain.maxDiscountAmount
 import com.desarrollocreativo.vendedoras.domain.money
 import com.desarrollocreativo.vendedoras.domain.priceFor
 import com.desarrollocreativo.vendedoras.domain.unitChoices
@@ -80,7 +82,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private val methods = listOf("EFECTIVO", "DEPOSITO", "TRANSFERENCIA", "YAPE", "PLIN")
+private val methods = listOf("EFECTIVO", "DEPOSITO")
 
 data class SaleUiState(
     val clientQuery: String = "",
@@ -157,7 +159,7 @@ class SaleViewModel @Inject constructor(
         }
     }
 
-    fun addProduct(product: Product, quantity: Double, unitId: Int, sucursaleId: Int?) {
+    fun addProduct(product: Product, quantity: Double, unitId: Int, sucursaleId: Int?, discount: Double) {
         val current = _state.value
         if (current.client == null) {
             _state.update { it.copy(error = "Selecciona un cliente antes de agregar productos.") }
@@ -185,7 +187,19 @@ class SaleViewModel @Inject constructor(
         }
         val typeClient = current.client.typeClient ?: 1
         val price = priceFor(product, typeClient, unitId, sucursaleId)
-        val line = buildLine(product, unitId, unitName, warehouseId, quantity, price)
+        val unitDiscount = if (allowsDiscount(product)) discount.money().coerceAtLeast(0.0) else 0.0
+        val max = maxDiscountAmount(product, price)
+        if (unitDiscount > max) {
+            _state.update {
+                it.copy(error = "El descuento máximo de '${product.title}' es Q ${"%.2f".format(max)} por unidad.")
+            }
+            return
+        }
+        if (unitDiscount > price) {
+            _state.update { it.copy(error = "El descuento no puede ser mayor al precio.") }
+            return
+        }
+        val line = buildLine(product, unitId, unitName, warehouseId, quantity, price, unitDiscount)
         _state.update { it.copy(cart = it.cart + line, products = emptyList(), productQuery = "", error = null) }
     }
 
@@ -219,6 +233,7 @@ class SaleViewModel @Inject constructor(
         val total = current.cart.sumOf { it.lineTotal }.money()
         val igv = current.cart.sumOf { it.igvUnit * it.quantity }.money()
         val subtotal = current.cart.sumOf { it.price * it.quantity }.money()
+        val discountTotal = current.cart.sumOf { it.discountTotal }.money()
         val paidOut = if (contado) total else paid.money()
         if (paidOut < 0 || paidOut > total) {
             _state.update { it.copy(error = "El pago no puede ser mayor al total ni negativo.") }
@@ -244,7 +259,7 @@ class SaleViewModel @Inject constructor(
                 warehouseId = line.warehouseId,
                 quantity = line.quantity,
                 price = line.price,
-                discount = 0.0,
+                discount = line.discount,
                 subtotal = line.lineSubtotal,
                 igv = line.igvUnit,
                 total = line.lineTotal,
@@ -258,7 +273,7 @@ class SaleViewModel @Inject constructor(
                         clientId = clientId,
                         typeClient = client.typeClient ?: 1,
                         subtotal = subtotal,
-                        discount = 0.0,
+                        discount = discountTotal,
                         total = total,
                         igv = igv,
                         stateSale = 1,
@@ -291,6 +306,7 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
     val snackbar = remember { SnackbarHostState() }
     val total = state.cart.sumOf { it.lineTotal }
     val igv = state.cart.sumOf { it.igvUnit * it.quantity }
+    val discountTotal = state.cart.sumOf { it.discountTotal }
     ShowError(if (sheet) null else state.error, snackbar)
     LaunchedEffect(state.saved) {
         if (state.saved) sheet = false
@@ -301,8 +317,9 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
         snackbarHostState = snackbar,
         bottomBar = {
             if (state.cart.isNotEmpty()) {
+                val discountLabel = if (discountTotal > 0) " · Desc. ${formatMoney(discountTotal)}" else ""
                 TotalsBar(
-                    label = "IGV ${formatMoney(igv)} · ${state.cart.size} ítem(s)",
+                    label = "IGV ${formatMoney(igv)}$discountLabel · ${state.cart.size} ítem(s)",
                     amount = formatMoney(total),
                     action = "Cobrar",
                     onAction = { sheet = true },
@@ -389,9 +406,10 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                 }
             }
             items(state.cart) { line ->
+                val discountPart = if (line.discount > 0) " · −${formatMoney(line.discount)} desc." else ""
                 ListRow(
                     title = line.product.title.orEmpty(),
-                    subtitle = "${line.quantity} ${line.unitName} · ${formatMoney(line.price)} c/u",
+                    subtitle = "${line.quantity} ${line.unitName} · ${formatMoney(line.price)} c/u$discountPart",
                     trailing = formatMoney(line.lineTotal),
                     action = "Quitar",
                     onAction = { viewModel.removeLine(state.cart.indexOf(line)) },
@@ -412,9 +430,11 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
     pendingProduct?.let { product ->
         QuantityDialog(
             product = product,
+            typeClient = state.client?.typeClient ?: 1,
+            sucursaleId = session.sucursaleId,
             onDismiss = { pendingProduct = null },
-            onAdd = { qty, unitId ->
-                viewModel.addProduct(product, qty, unitId, session.sucursaleId)
+            onAdd = { qty, unitId, discount ->
+                viewModel.addProduct(product, qty, unitId, session.sucursaleId, discount)
                 pendingProduct = null
             },
         )
@@ -422,6 +442,7 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
     if (sheet) {
         ChargeSheet(
             total = total,
+            discountTotal = discountTotal,
             loading = state.loading,
             error = state.error,
             onDismiss = { sheet = false },
@@ -492,16 +513,32 @@ private fun ClientDialog(onDismiss: () -> Unit, onSave: (String, String, String,
 }
 
 @Composable
-private fun QuantityDialog(product: Product, onDismiss: () -> Unit, onAdd: (Double, Int) -> Unit) {
+private fun QuantityDialog(
+    product: Product,
+    typeClient: Int,
+    sucursaleId: Int?,
+    onDismiss: () -> Unit,
+    onAdd: (Double, Int, Double) -> Unit,
+) {
     val units = unitChoices(product)
     var unitId by remember { mutableStateOf(units.firstOrNull()?.first ?: 0) }
     var quantity by remember { mutableStateOf("1") }
+    var discount by remember { mutableStateOf("") }
     var quantityError by remember { mutableStateOf<String?>(null) }
+    var discountError by remember { mutableStateOf<String?>(null) }
+    val price = priceFor(product, typeClient, unitId, sucursaleId)
+    val canDiscount = allowsDiscount(product)
+    val maxDiscount = maxDiscountAmount(product, price)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(product.title.orEmpty()) },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Precio ${formatMoney(price)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (units.size > 1) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         units.forEach { (id, name) ->
@@ -518,15 +555,32 @@ private fun QuantityDialog(product: Product, onDismiss: () -> Unit, onAdd: (Doub
                     error = quantityError,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
+                if (canDiscount) {
+                    AppTextField(
+                        value = discount,
+                        onValueChange = { discount = it; discountError = null },
+                        label = "Descuento por unidad",
+                        error = discountError,
+                        supporting = "Máximo ${formatMoney(maxDiscount)} (${product.maxDiscount?.toInt() ?: 0}% del precio). Opcional.",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val qty = quantity.replace(",", ".").toDoubleOrNull()
-                if (qty == null || qty <= 0) {
-                    quantityError = "La cantidad debe ser mayor a 0."
-                } else {
-                    onAdd(qty, unitId)
+                val disc = discount.replace(",", ".").toDoubleOrNull() ?: 0.0
+                quantityError = if (qty == null || qty <= 0) "La cantidad debe ser mayor a 0." else null
+                discountError = when {
+                    !canDiscount && disc > 0 -> "Este producto no admite descuento."
+                    disc < 0 -> "El descuento no puede ser negativo."
+                    disc > maxDiscount -> "Máximo ${formatMoney(maxDiscount)} por unidad."
+                    disc > price -> "No puede superar el precio."
+                    else -> null
+                }
+                if (quantityError == null && discountError == null && qty != null) {
+                    onAdd(qty, unitId, if (canDiscount) disc else 0.0)
                 }
             }) { Text("Agregar") }
         },
@@ -538,6 +592,7 @@ private fun QuantityDialog(product: Product, onDismiss: () -> Unit, onAdd: (Doub
 @Composable
 private fun ChargeSheet(
     total: Double,
+    discountTotal: Double,
     loading: Boolean,
     error: String?,
     onDismiss: () -> Unit,
@@ -555,6 +610,13 @@ private fun ChargeSheet(
         ) {
             Text("Cobrar venta", style = MaterialTheme.typography.titleLarge)
             Text(formatMoney(total), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+            if (discountTotal > 0) {
+                Text(
+                    "Descuento aplicado ${formatMoney(discountTotal)}",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             Text(
                 "Al confirmar, se guarda la venta y se descuenta stock.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
