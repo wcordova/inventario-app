@@ -1,6 +1,5 @@
 package com.desarrollocreativo.vendedoras.ui.auth
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -139,16 +140,24 @@ fun LoginScreen(viewModel: LoginViewModel = hiltViewModel()) {
         }
         Spacer(Modifier.height(Space.mid))
         Text("Vendedoras", style = MaterialTheme.typography.displaySmall)
+        Box(
+            Modifier
+                .padding(top = 10.dp)
+                .width(36.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary),
+        )
         Text(
             "Vende rápido. Gestiona productos. Todo en un solo lugar.",
-            modifier = Modifier.padding(top = Space.tight, bottom = Space.section),
+            modifier = Modifier.padding(top = Space.mid, bottom = Space.section),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
         )
         Surface(
             color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.large,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 8.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(Space.screen), verticalArrangement = Arrangement.spacedBy(4.dp)) {

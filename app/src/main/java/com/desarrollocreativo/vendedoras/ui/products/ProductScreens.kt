@@ -3,6 +3,8 @@ package com.desarrollocreativo.vendedoras.ui.products
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -49,6 +52,7 @@ import com.desarrollocreativo.vendedoras.ui.components.ScreenScaffold
 import com.desarrollocreativo.vendedoras.ui.components.SearchField
 import com.desarrollocreativo.vendedoras.ui.components.SecondaryButton
 import com.desarrollocreativo.vendedoras.ui.components.ShowError
+import com.desarrollocreativo.vendedoras.ui.theme.AppColors
 import com.desarrollocreativo.vendedoras.ui.theme.Space
 import com.desarrollocreativo.vendedoras.ui.theme.money
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -165,24 +169,37 @@ fun ProductListScreen(
                             "SKU ${product.sku.orEmpty()}"
                         },
                         trailing = money(product.priceGeneral),
+                        badge = if (product.productKind == 2) "Tallas" else null,
                         onClick = if (canEdit && product.id != null) {
                             { onOpen(product.id) }
                         } else {
                             null
                         },
-                        leading = if (!product.imagen.isNullOrBlank()) {
-                            {
+                        leading = {
+                            if (!product.imagen.isNullOrBlank()) {
                                 AsyncImage(
                                     model = product.imagen,
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(MaterialTheme.shapes.small),
+                                        .size(72.dp)
+                                        .clip(MaterialTheme.shapes.medium),
                                     contentScale = ContentScale.Crop,
                                 )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .background(AppColors.blush),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        product.title.orEmpty().take(1).uppercase().ifBlank { "?" },
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
-                        } else {
-                            null
                         },
                     )
                 }

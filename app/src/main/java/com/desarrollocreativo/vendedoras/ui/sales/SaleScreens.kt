@@ -1,7 +1,6 @@
 package com.desarrollocreativo.vendedoras.ui.sales
 
 import android.app.Activity
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as lazyListItems
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -52,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -558,8 +561,9 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
         if (state.saved) sheet = false
     }
     ScreenScaffold(
-        title = "Vender",
-        subtitle = session.sucursaleName ?: "Nueva venta",
+        title = session.sucursaleName?.takeIf { it.isNotBlank() } ?: "Vender",
+        subtitle = "Nueva venta",
+        accent = true,
         snackbarHostState = snackbar,
         actions = {
             if (state.client != null) {
@@ -576,20 +580,30 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                             onError = viewModel::notify,
                         )
                     },
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
                 ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = "Escanear código")
+                    Icon(
+                        Icons.Default.QrCodeScanner,
+                        contentDescription = "Escanear código",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         },
         bottomBar = {
-            if (state.cart.isNotEmpty()) {
+            if (state.client != null) {
                 val discountLabel = if (discountTotal > 0) " · Desc. ${formatMoney(discountTotal)}" else ""
+                val countLabel = if (state.cart.isEmpty()) "Sin productos" else "${state.cart.size} ítem(s)"
                 TotalsBar(
-                    label = "IGV ${formatMoney(igv)}$discountLabel · ${state.cart.size} ítem(s)",
+                    label = "IGV ${formatMoney(igv)}$discountLabel · $countLabel",
                     amount = formatMoney(total),
                     action = "Cobrar",
                     onAction = { sheet = true },
-                    enabled = !state.loading,
+                    enabled = state.cart.isNotEmpty() && !state.loading,
                 )
             }
         },
@@ -601,12 +615,13 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
             horizontalArrangement = Arrangement.spacedBy(0.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("1 · Cliente") }
+            item(span = { GridItemSpan(maxLineSpan) }) { SectionLabel("Cliente") }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 if (state.client != null) {
                     SelectionCard(
                         title = state.client!!.fullName.orEmpty(),
                         subtitle = "${state.client!!.nDocument.orEmpty()} · ${if (state.client!!.typeClient == 2) "Empresa" else "Final"}",
+                        initials = personInitials(state.client!!.fullName.orEmpty()),
                         onClear = viewModel::clearClient,
                     )
                 } else {
@@ -669,7 +684,7 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
 
             item(span = { GridItemSpan(maxLineSpan) }) {
                 SectionLabel(
-                    "2 · Productos",
+                    "Productos",
                     trailing = {
                         if (state.client != null) {
                             TextButton(onClick = {
@@ -696,7 +711,7 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                         value = state.productQuery,
                         onValueChange = viewModel::onProductQuery,
                         label = "Buscar o escanear SKU",
-                        supporting = "Toca una tarjeta para agregar. Si tiene tallas, elige una. ★ = favorito.",
+                        supporting = "Toca una foto para agregar. Si tiene tallas, elige una.",
                         modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
                     )
                 }
@@ -733,7 +748,7 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
 
             item(span = { GridItemSpan(maxLineSpan) }) {
                 SectionLabel(
-                    "3 · Carrito",
+                    "Carrito",
                     trailing = {
                         if (state.cart.isNotEmpty()) {
                             StatusChip("${state.cart.size}", emphasis = true)
@@ -819,6 +834,13 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
     }
 }
 
+private fun personInitials(name: String): String =
+    name.split(" ")
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString("") { it.first().uppercase() }
+        .ifBlank { "?" }
+
 private fun startBarcodeScan(
     activity: Activity,
     onCode: (String) -> Unit,
@@ -855,11 +877,11 @@ private fun ProductCard(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        shadowElevation = 8.dp,
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
@@ -871,8 +893,7 @@ private fun ProductCard(
                         contentDescription = product.title,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .clip(MaterialTheme.shapes.medium),
+                            .aspectRatio(1f),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
@@ -880,49 +901,66 @@ private fun ProductCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
-                            .background(AppColors.accentSoft),
+                            .background(AppColors.blush),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            product.title.orEmpty().take(1).uppercase(),
-                            style = MaterialTheme.typography.headlineSmall,
+                            product.title.orEmpty().take(1).uppercase().ifBlank { "?" },
+                            style = MaterialTheme.typography.displaySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.align(Alignment.TopEnd),
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(50),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(10.dp),
+                ) {
+                    Text(
+                        formatMoney(product.priceGeneral),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable(onClick = onToggleFavorite),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                         contentDescription = "Favorito",
                         tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     product.title.orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    if (product.isSizeModel()) {
-                        "SKU ${product.sku.orEmpty()} · ${product.sellableSizes().size} tallas"
-                    } else {
-                        "SKU ${product.sku.orEmpty()}"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Text(
-                    formatMoney(product.priceGeneral),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                if (product.isSizeModel()) {
+                    StatusChip("Tallas", emphasis = true)
+                } else if (!product.sku.isNullOrBlank()) {
+                    Text(
+                        product.sku.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -938,11 +976,11 @@ private fun CartLineRow(
     val discountPart = if (line.discount > 0) " · −${formatMoney(line.discount)}" else ""
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        shadowElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Space.screen, vertical = 4.dp),
+            .padding(horizontal = Space.screen, vertical = 6.dp),
     ) {
         Row(
             Modifier.padding(horizontal = Space.mid, vertical = Space.mid),

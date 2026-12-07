@@ -1,6 +1,7 @@
 package com.desarrollocreativo.vendedoras.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -41,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ fun ScreenScaffold(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    accent: Boolean = false,
     onBack: (() -> Unit)? = null,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     bottomBar: @Composable () -> Unit = {},
@@ -60,6 +64,13 @@ fun ScreenScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val barColor = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background
+    val titleColor = if (accent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground
+    val subtitleColor = if (accent) {
+        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -68,17 +79,20 @@ fun ScreenScaffold(
             TopAppBar(
                 title = {
                     Column {
-                        Text(title, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            title,
+                            style = if (accent) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                        )
                         if (!subtitle.isNullOrBlank()) {
                             Text(
                                 subtitle,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = subtitleColor,
                             )
                         }
                     }
                 },
-                windowInsets = WindowInsets(0, 0, 0, 0),
+                windowInsets = WindowInsets.statusBars,
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -88,8 +102,10 @@ fun ScreenScaffold(
                 },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    containerColor = barColor,
+                    titleContentColor = titleColor,
+                    actionIconContentColor = titleColor,
+                    navigationIconContentColor = titleColor,
                 ),
             )
         },
@@ -161,6 +177,7 @@ fun AppTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions =
         androidx.compose.foundation.text.KeyboardOptions.Default,
+    pill: Boolean = false,
 ) {
     OutlinedTextField(
         value = value,
@@ -170,7 +187,7 @@ fun AppTextField(
         singleLine = singleLine,
         enabled = enabled,
         isError = error != null,
-        shape = MaterialTheme.shapes.medium,
+        shape = if (pill) RoundedCornerShape(28.dp) else MaterialTheme.shapes.medium,
         leadingIcon = leadingIcon?.let {
             { Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         },
@@ -184,8 +201,8 @@ fun AppTextField(
             focusedContainerColor = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedBorderColor = if (pill) Color.Transparent else MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = if (pill) Color.Transparent else MaterialTheme.colorScheme.outline,
         ),
     )
 }
@@ -207,6 +224,7 @@ fun SearchField(
         enabled = enabled,
         supporting = supporting,
         leadingIcon = Icons.Default.Search,
+        pill = true,
     )
 }
 
@@ -220,9 +238,9 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composa
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         trailing?.invoke()
     }
@@ -252,7 +270,7 @@ fun EmptyState(
                     .background(AppColors.accentSoft),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
             }
         }
         Text(title, style = MaterialTheme.typography.titleMedium)
@@ -263,7 +281,7 @@ fun EmptyState(
 @Composable
 fun StatusChip(text: String, emphasis: Boolean = false) {
     val bg = if (emphasis) AppColors.accentSoft else MaterialTheme.colorScheme.secondaryContainer
-    val fg = if (emphasis) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
+    val fg = if (emphasis) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSecondaryContainer
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
@@ -288,8 +306,7 @@ fun ListRow(
     leading: @Composable (RowScope.() -> Unit)? = null,
     badge: String? = null,
 ) {
-    val shape = MaterialTheme.shapes.medium
-    val border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val shape = MaterialTheme.shapes.large
     val rowModifier = modifier
         .fillMaxWidth()
         .padding(horizontal = Space.screen, vertical = 4.dp)
@@ -316,7 +333,7 @@ fun ListRow(
                 }
             }
             if (!trailing.isNullOrBlank()) {
-                Text(trailing, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text(trailing, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             }
             if (!action.isNullOrBlank() && onAction != null) {
                 TextButton(onClick = onAction) { Text(action) }
@@ -328,7 +345,7 @@ fun ListRow(
             onClick = onClick,
             color = MaterialTheme.colorScheme.surface,
             shape = shape,
-            border = border,
+            shadowElevation = 6.dp,
             modifier = rowModifier,
             content = body,
         )
@@ -336,7 +353,7 @@ fun ListRow(
         Surface(
             color = MaterialTheme.colorScheme.surface,
             shape = shape,
-            border = border,
+            shadowElevation = 6.dp,
             modifier = rowModifier,
             content = body,
         )
@@ -348,10 +365,11 @@ fun SelectionCard(
     title: String,
     subtitle: String,
     onClear: (() -> Unit)? = null,
+    initials: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = AppColors.accentSoft,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
         shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .fillMaxWidth()
@@ -361,10 +379,22 @@ fun SelectionCard(
             Modifier.padding(horizontal = Space.mid, vertical = Space.mid),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (!initials.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 12.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(initials, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(title, style = MaterialTheme.typography.titleLarge)
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
             }
             if (onClear != null) {
@@ -396,7 +426,7 @@ fun TotalsBar(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(amount, style = MaterialTheme.typography.headlineSmall)
+                Text(amount, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             }
             PrimaryButton(text = action, onClick = onAction, enabled = enabled)
         }

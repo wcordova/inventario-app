@@ -51,7 +51,7 @@ fun ProfileScreen(session: Session, onLogout: () -> Unit) {
                     .background(AppColors.accentSoft),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(initials, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                Text(initials, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
             }
             Text(session.fullName, style = MaterialTheme.typography.headlineSmall)
             InfoRow(label = "Correo", value = session.email)

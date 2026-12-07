@@ -8,26 +8,30 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.desarrollocreativo.vendedoras.R
 
 /**
- * Boutique moda femenina: rosewood profundo + blush suave + perla.
- * Elegante y vistosa, sin rosa chicle ni teal genérico de POS.
+ * Rosewood for actions and prices, sky blue for people and chips, sand for the page.
+ * Blue sits cool against the warm sand, so those blocks read apart from the rose.
  */
 private val Rosewood = Color(0xFF9B4A5C)
 private val RosewoodDeep = Color(0xFF6F3342)
 private val Blush = Color(0xFFF5E4E9)
-private val Ink = Color(0xFF2A2226)
-private val InkMuted = Color(0xFF7A6B70)
-private val Pearl = Color(0xFFF8F3F5)
-private val Panel = Color(0xFFFFFBFC)
-private val Line = Color(0xFFE4D4DA)
-private val PlumMist = Color(0xFFEFE4E8)
+private val Ink = Color(0xFF2C261F)
+private val InkMuted = Color(0xFF6F675F)
+private val Sand = Color(0xFFF3EBDF)
+private val Panel = Color(0xFFFFFFFF)
+private val Line = Color(0xFFD9D0C3)
+private val SandMist = Color(0xFFE7DFD2)
 private val Danger = Color(0xFFC23B4B)
-private val Sage = Color(0xFF5B7C6A)
+private val Sky = Color(0xFF1F6396)
+private val SkySoft = Color(0xFFD0E8FA)
+private val SkyDeep = Color(0xFF163E5C)
 
 private val colors = lightColorScheme(
     primary = Rosewood,
@@ -36,50 +40,55 @@ private val colors = lightColorScheme(
     onPrimaryContainer = RosewoodDeep,
     secondary = Ink,
     onSecondary = Color.White,
-    secondaryContainer = PlumMist,
+    secondaryContainer = SandMist,
     onSecondaryContainer = Ink,
-    tertiary = Sage,
+    tertiary = Sky,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFDDE8E2),
-    onTertiaryContainer = Color(0xFF2F453A),
-    background = Pearl,
+    tertiaryContainer = SkySoft,
+    onTertiaryContainer = SkyDeep,
+    background = Sand,
     onBackground = Ink,
     surface = Panel,
     onSurface = Ink,
-    surfaceVariant = PlumMist,
+    surfaceVariant = SandMist,
     onSurfaceVariant = InkMuted,
     outline = Line,
-    outlineVariant = Color(0xFFECDFE4),
+    outlineVariant = Color(0xFFE4DCCF),
     error = Danger,
     onError = Color.White,
     errorContainer = Color(0xFFF9E0E3),
     onErrorContainer = Color(0xFF7A1F2B),
 )
 
+private val Display = FontFamily(
+    Font(R.font.fraunces_semibold, FontWeight.SemiBold),
+    Font(R.font.fraunces_semibold, FontWeight.Bold),
+)
+
 private val type = Typography(
     displaySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
+        fontFamily = Display,
+        fontSize = 42.sp,
+        lineHeight = 48.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = Display,
         fontSize = 28.sp,
         lineHeight = 34.sp,
         fontWeight = FontWeight.Bold,
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = Display,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontFamily = Display,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleMedium = TextStyle(
@@ -105,11 +114,11 @@ private val type = Typography(
 )
 
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 object Space {
@@ -120,9 +129,11 @@ object Space {
 }
 
 object AppColors {
-    val success = Sage
-    /** Soft fill for chips, avatars, selection cards. */
-    val accentSoft = Blush
+    val success = Sky
+    /** Warm stand-in when a product has no photo. */
+    val blush = Blush
+    /** Soft fill for chips, people and empty states. */
+    val accentSoft = SkySoft
 }
 
 @Composable
