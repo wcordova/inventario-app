@@ -101,6 +101,20 @@ fun buildLine(
     )
 }
 
+fun Product.isSizeModel(): Boolean = productKind == 2
+
+fun Product.sellableSizes(): List<Product> {
+    return variants.orEmpty().filter { (it.state ?: 1) != 0 && it.id != null }
+}
+
+fun stockSummary(product: Product): String {
+    val total = product.warehouses.orEmpty().sumOf { it.stock ?: 0.0 }
+    val unit = product.warehouses.orEmpty().firstOrNull()?.unit?.name
+    val label = if (unit.isNullOrBlank() || unit.equals("Unidad", ignoreCase = true)) "Unidad(es)" else unit
+    val qty = if (total % 1.0 == 0.0) total.toInt().toString() else total.toString()
+    return "$qty $label"
+}
+
 fun availableStock(product: Product, warehouseId: Int, unitId: Int): Double {
     return product.warehouses.orEmpty()
         .firstOrNull { it.warehouseId == warehouseId && it.unitId == unitId }

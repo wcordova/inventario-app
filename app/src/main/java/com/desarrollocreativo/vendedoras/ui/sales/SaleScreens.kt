@@ -72,7 +72,10 @@ import com.desarrollocreativo.vendedoras.domain.availableStock
 import com.desarrollocreativo.vendedoras.domain.buildLine
 import com.desarrollocreativo.vendedoras.domain.maxDiscountAmount
 import com.desarrollocreativo.vendedoras.domain.money
+import com.desarrollocreativo.vendedoras.domain.isSizeModel
 import com.desarrollocreativo.vendedoras.domain.priceFor
+import com.desarrollocreativo.vendedoras.domain.sellableSizes
+import com.desarrollocreativo.vendedoras.domain.stockSummary
 import com.desarrollocreativo.vendedoras.domain.unitChoices
 import com.desarrollocreativo.vendedoras.domain.warehouseFor
 import com.desarrollocreativo.vendedoras.openapi.models.ClientSearchHit
@@ -131,6 +134,7 @@ data class SaleUiState(
     val saved: Boolean = false,
     val loading: Boolean = false,
     val busyClient: Boolean = false,
+    val sizePrompt: Product? = null,
 ) {
     val gridProducts: List<Product>
         get() = if (productQuery.trim().length >= 2) {
@@ -316,6 +320,10 @@ class SaleViewModel @Inject constructor(
                     _state.update { it.copy(error = "No hay producto con código $trimmed") }
                     return@launch
                 }
+                if (match.isSizeModel()) {
+                    _state.update { it.copy(sizePrompt = match, error = null) }
+                    return@launch
+                }
                 val units = unitChoices(match)
                 val unitId = units.firstOrNull()?.first
                 if (unitId == null) {
@@ -339,6 +347,10 @@ class SaleViewModel @Inject constructor(
         fromScan: Boolean = false,
     ) {
         val current = _state.value
+        if (product.isSizeModel()) {
+            _state.update { it.copy(sizePrompt = product, error = "Elige una talla. El modelo no se vende.") }
+            return
+        }
         if (current.client == null) {
             _state.update { it.copy(error = "Selecciona un cliente antes de agregar productos.") }
             return
@@ -411,6 +423,14 @@ class SaleViewModel @Inject constructor(
                 error = null,
             )
         }
+    }
+
+    fun promptSize(product: Product) {
+        _state.update { it.copy(sizePrompt = product, error = null) }
+    }
+
+    fun dismissSize() {
+        _state.update { it.copy(sizePrompt = null) }
     }
 
     fun removeLine(index: Int) {
@@ -676,7 +696,7 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                         value = state.productQuery,
                         onValueChange = viewModel::onProductQuery,
                         label = "Buscar o escanear SKU",
-                        supporting = "Toca una tarjeta para agregar. ★ = favorito.",
+                        supporting = "Toca una tarjeta para agregar. Si tiene tallas, elige una. ★ = favorito.",
                         modifier = Modifier.padding(horizontal = Space.screen, vertical = Space.tight),
                     )
                 }
@@ -695,7 +715,9 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
                         product = product,
                         favorite = product.id != null && product.id in state.favoriteIds,
                         onToggleFavorite = { viewModel.toggleFavorite(product) },
-                        onClick = { pendingProduct = product },
+                        onClick = {
+                            if (product.isSizeModel()) viewModel.promptSize(product) else pendingProduct = product
+                        },
                     )
                 }
             } else {
@@ -748,6 +770,16 @@ fun SaleScreen(session: Session, viewModel: SaleViewModel = hiltViewModel()) {
             onSave = { name, document, phone, type ->
                 viewModel.createClient(name, document, phone, type)
                 clientDialog = false
+            },
+        )
+    }
+    state.sizePrompt?.let { model ->
+        SizeDialog(
+            product = model,
+            onDismiss = viewModel::dismissSize,
+            onPick = { variant ->
+                viewModel.dismissSize()
+                pendingProduct = variant
             },
         )
     }
@@ -877,7 +909,11 @@ private fun ProductCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "SKU ${product.sku.orEmpty()}",
+                    if (product.isSizeModel()) {
+                        "SKU ${product.sku.orEmpty()} · ${product.sellableSizes().size} tallas"
+                    } else {
+                        "SKU ${product.sku.orEmpty()}"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -980,6 +1016,44 @@ private fun ClientDialog(onDismiss: () -> Unit, onSave: (String, String, String,
                 }
             }) { Text("Guardar") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SizeDialog(
+    product: Product,
+    onDismiss: () -> Unit,
+    onPick: (Product) -> Unit,
+) {
+    val sizes = product.sellableSizes()
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(product.title.orEmpty()) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Elige la talla. El modelo no se vende.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (sizes.isEmpty()) {
+                    Text("Este modelo no tiene tallas activas.")
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sizes.forEach { size ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onPick(size) },
+                                label = { Text("Talla ${size.sizeLabel.orEmpty()} · ${stockSummary(size)}") },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

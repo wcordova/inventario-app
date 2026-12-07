@@ -159,7 +159,11 @@ fun ProductListScreen(
                 items(state.items, key = { it.id ?: it.hashCode() }) { product ->
                     ListRow(
                         title = product.title.orEmpty(),
-                        subtitle = "SKU ${product.sku.orEmpty()}",
+                        subtitle = if (product.productKind == 2) {
+                            "SKU ${product.sku.orEmpty()} · ${product.variants.orEmpty().count { (it.state ?: 1) != 0 }} tallas"
+                        } else {
+                            "SKU ${product.sku.orEmpty()}"
+                        },
                         trailing = money(product.priceGeneral),
                         onClick = if (canEdit && product.id != null) {
                             { onOpen(product.id) }
@@ -209,6 +213,7 @@ data class ProductFormState(
     val loading: Boolean = false,
     val error: String? = null,
     val saved: Boolean = false,
+    val locked: Boolean = false,
 )
 
 @HiltViewModel
@@ -226,6 +231,7 @@ class ProductFormViewModel @Inject constructor(
             _state.update { it.copy(loading = true, error = null) }
             try {
                 val product = repository.showProduct(id)
+                val locked = product.productKind == 2 || product.productKind == 3
                 _state.update {
                     it.copy(
                         title = product.title.orEmpty(),
@@ -233,6 +239,12 @@ class ProductFormViewModel @Inject constructor(
                         price = (product.priceGeneral ?: 0.0).toString(),
                         imageUrl = product.imagen.orEmpty(),
                         loading = false,
+                        locked = locked,
+                        error = when (product.productKind) {
+                            2 -> "Este modelo se edita en el administrador. En una venta elige la talla."
+                            3 -> "La talla hereda nombre, precio e imagen del modelo."
+                            else -> null
+                        },
                     )
                 }
             } catch (e: ApiException) {
@@ -256,6 +268,7 @@ class ProductFormViewModel @Inject constructor(
 
     fun save() {
         val current = _state.value
+        if (current.locked) return
         val price = current.price.replace(",", ".").toDoubleOrNull()
         val url = current.imageUrl.trim()
         if (current.title.isBlank()) {
@@ -344,12 +357,14 @@ fun ProductFormScreen(productId: Int?, onDone: () -> Unit, viewModel: ProductFor
             generalError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = Space.tight))
             }
-            PrimaryButton(
-                text = "Guardar",
-                onClick = viewModel::save,
-                loading = state.loading,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (!state.locked) {
+                PrimaryButton(
+                    text = "Guardar",
+                    onClick = viewModel::save,
+                    loading = state.loading,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             SecondaryButton(
                 text = "Cancelar",
                 onClick = onDone,
